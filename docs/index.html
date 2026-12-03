@@ -1,0 +1,628 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hệ thống Ôn tập & Kiểm tra Triết học Mác – Lênin</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* Bổ sung style cho form nhập tên & bảng quản trị */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+    .input-box { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
+    .input-box input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; font: inherit; }
+    .input-box input:focus { outline: 2px solid #93c5fd; border-color: var(--primary); }
+    .table-wrap { overflow-x: auto; margin-top: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; }
+    th, td { padding: 10px 12px; border: 1px solid var(--line); text-align: left; }
+    th { background: #f1f5f9; font-weight: 700; color: #0f172a; white-space: nowrap; }
+    tr:nth-child(even) { background: #f8fafc; }
+    .status-pill { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: #dcfce7; color: #166534; }
+    .status-pill.local { background: #fef3c7; color: #92400e; }
+    @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Header -->
+    <header class="hero">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+        <div>
+          <h1>🧠 Ôn tập Triết học Mác – Lênin</h1>
+          <p>Lý thuyết tóm tắt • Bài tập luyện tập • Kiểm tra lưu điểm Google Sheet</p>
+        </div>
+        <span id="data-source-badge" class="status-pill local">Đang tải dữ liệu...</span>
+      </div>
+    </header>
+
+    <!-- Điều hướng 4 Tab -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="theory">📖 1. Lý thuyết</button>
+      <button class="tab-btn" data-tab="practice">✍️ 2. Bài tập</button>
+      <button class="tab-btn" data-tab="exam">⏱️ 3. Kiểm tra</button>
+      <button class="tab-btn" data-tab="admin">🔐 4. Quản trị</button>
+    </nav>
+
+    <!-- Bộ lọc chọn các phần -->
+    <section class="panel" id="filter-panel">
+      <div class="panel-header">
+        <strong>📌 Tích chọn các phần / chương muốn học:</strong>
+        <div class="filter-actions">
+          <button type="button" class="btn-sm" id="btn-select-all">Chọn tất cả</button>
+          <button type="button" class="btn-sm" id="btn-deselect-all">Bỏ chọn hết</button>
+        </div>
+      </div>
+      <div class="checkbox-grid" id="topic-checkboxes"></div>
+    </section>
+
+    <!-- TAB 1: LÝ THUYẾT -->
+    <main id="tab-theory" class="tab-content active">
+      <div id="theory-container"></div>
+    </main>
+
+    <!-- TAB 2: BÀI TẬP -->
+    <main id="tab-practice" class="tab-content">
+      <div class="panel control-bar">
+        <div class="control-group">
+          <label><input type="checkbox" id="shuffle-practice"> Trộn ngẫu nhiên câu hỏi</label>
+          <span class="badge" id="practice-count">0 câu hỏi được chọn</span>
+        </div>
+        <button class="primary" id="btn-start-practice">Bắt đầu làm bài tập</button>
+      </div>
+      <div id="practice-area"></div>
+    </main>
+
+    <!-- TAB 3: KIỂM TRA (BẮT BUỘC NHẬP TÊN) -->
+    <main id="tab-exam" class="tab-content">
+      <div class="panel" id="exam-setup">
+        <h3>📝 Thông tin thí sinh & Cấu hình đề kiểm tra</h3>
+        <p class="muted">Đề thi sẽ xáo trộn ngẫu nhiên <b>50 câu hỏi</b> (thời gian 60 phút). Kết quả tự động gửi về bảng điểm Google Sheet.</p>
+        
+        <div class="form-grid">
+          <label class="input-box">
+            <span>Họ và tên thí sinh <b style="color:#dc2626">*</b></span>
+            <input type="text" id="student-name" placeholder="Ví dụ: Nguyễn Văn A" required>
+          </label>
+          <label class="input-box">
+            <span>Lớp / Mã sinh viên</span>
+            <input type="text" id="student-class" placeholder="Ví dụ: K67 Toán - KHTN">
+          </label>
+        </div>
+
+        <div class="exam-options">
+          <label>
+            Phạm vi câu hỏi:
+            <select id="exam-scope">
+              <option value="all">Toàn bộ ngân hàng câu hỏi (Xáo ngẫu nhiên 50 câu)</option>
+              <option value="selected">Chỉ lấy từ các phần đang tích chọn ở trên (Tối đa 50 câu)</option>
+            </select>
+          </label>
+          <label>
+            Thời gian làm bài:
+            <select id="exam-duration-min">
+              <option value="60">60 phút (Chuẩn đề 50 câu)</option>
+              <option value="45">45 phút</option>
+              <option value="30">30 phút</option>
+            </select>
+          </label>
+        </div>
+
+        <button class="primary" id="btn-start-exam" style="margin-top: 16px;">🚀 Vào phòng thi (Xáo 50 câu)</button>
+      </div>
+
+      <div id="exam-running" class="hidden">
+        <div class="sticky-timer">
+          <span>👤 <b id="running-student-info"></b></span>
+          <span>⏳ <b id="timer-display">60:00</b></span>
+          <span>Đã làm: <b id="exam-progress">0/50</b></span>
+          <button class="primary btn-sm" id="btn-submit-exam">Nộp bài</button>
+        </div>
+        <div id="exam-questions"></div>
+      </div>
+
+      <div id="exam-result" class="panel hidden"></div>
+    </main>
+
+    <!-- TAB 4: QUẢN TRỊ XEM ĐIỂM -->
+    <main id="tab-admin" class="tab-content">
+      <div class="panel" id="admin-login-box">
+        <h3>🔐 Đăng nhập Quản trị viên</h3>
+        <p class="muted">Nhập mật khẩu quản trị để xem trực tiếp danh sách điểm thí sinh đã nộp từ Google Sheet.</p>
+        <div style="display:flex; gap:10px; max-width:420px; margin-top:12px;">
+          <input type="password" id="admin-password" placeholder="Nhập mật khẩu quản trị..." style="flex:1; padding:10px; border:1px solid var(--line); border-radius:9px;">
+          <button class="primary" id="btn-admin-login">Xem bảng điểm</button>
+        </div>
+        <p id="admin-msg" class="small" style="color:#dc2626; margin-top:8px;"></p>
+      </div>
+
+      <div class="panel hidden" id="admin-dashboard">
+        <div class="panel-header">
+          <div>
+            <h3 style="margin:0;">📊 Bảng tổng hợp kết quả kiểm tra</h3>
+            <span class="small muted" id="admin-summary-text"></span>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-sm" id="btn-admin-refresh">🔄 Làm mới</button>
+            <button class="btn-sm" id="btn-admin-export">📥 Xuất CSV</button>
+            <button class="btn-sm" id="btn-admin-logout">Đăng xuất</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Thời gian nộp</th>
+                <th>Họ và tên</th>
+                <th>Lớp / Mã SV</th>
+                <th>Phạm vi</th>
+                <th>Số câu đúng</th>
+                <th>Điểm (Hệ 10)</th>
+                <th>Thời gian làm</th>
+              </tr>
+            </thead>
+            <tbody id="admin-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Dữ liệu dự phòng cục bộ -->
+  <script src="data-lythuyet.js"></script>
+  <script src="data-cauhoi.js"></script>
+
+  <script>
+    // =========================================================================
+    // DÁN URL GOOGLE APPS SCRIPT CỦA BẠN VÀO DƯỚI ĐÂY:
+    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbyIz5Et9lLf_4zIVL-SIVcb5GQ_WIAgMxITRlRCqFOpNxBcw8uQcyYAiO-SG6RPOjIVaw/exec";
+    // =========================================================================
+
+        const ALL_TOPICS = [
+      { id: "phan-1", title: "Phần 1: Vật chất và phương thức tồn tại của vật chất" },
+      { id: "phan-2", title: "Phần 2: Ý thức (Nguồn gốc và bản chất của ý thức)" },
+      { id: "phan-3", title: "Phần 3: Mối quan hệ giữa vật chất và ý thức" },
+      { id: "phan-4", title: "Phần 4: Hai nguyên lý của phép biện chứng duy vật" },
+      { id: "phan-5", title: "Phần 5: Các cặp phạm trù cơ bản của phép biện chứng duy vật" },
+      { id: "phan-6", title: "Phần 6: Các quy luật cơ bản của phép biện chứng duy vật" },
+      { id: "phan-7", title: "Phần 7: Thực tiễn, nhận thức và vai trò của thực tiễn đối với nhận thức" },
+      { id: "phan-8", title: "Phần 8: Các giai đoạn của quá trình nhận thức và con đường biện chứng của nhận thức chân lý" },
+      { id: "phan-9", title: "Phần 9: Biện chứng giữa lực lượng sản xuất và quan hệ sản xuất" },
+      { id: "phan-10", title: "Phần 10: Biện chứng giữa cơ sở hạ tầng và kiến trúc thượng tầng" },
+      { id: "phan-11", title: "Phần 11: Giai cấp và dân tộc (Khái niệm và nguồn gốc của giai cấp)" },
+      { id: "phan-12", title: "Phần 12: Nhà nước và cách mạng xã hội (Nguồn gốc, bản chất của nhà nước)" },
+      { id: "phan-13", title: "Phần 13: Tồn tại xã hội và ý thức xã hội" },
+      { id: "phan-14", title: "Phần 14: Vấn đề con người trong triết học" },
+      { id: "phan-15", title: "Phần 15: Câu hỏi bổ sung nâng cao (Câu 101 – Câu 150)" }
+    ];
+
+    let QUESTION_BANK = typeof DATA_CAU_HOI !== "undefined" ? [...DATA_CAU_HOI] : [];
+    let selectedTopics = new Set(ALL_TOPICS.map(t => t.id));
+    let examTimer = null;
+    let examStartTime = null;
+    let examQuestionsList = [];
+    let examAnswers = {};
+    let currentAdminPass = "";
+    let cachedAdminResults = [];
+
+    // 0. Tải câu hỏi từ Google Sheet (nếu đã cấu hình GAS_API_URL và sheet CauHoi có dữ liệu)
+    async function loadQuestionsFromSheet() {
+      const badge = document.getElementById('data-source-badge');
+      if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
+        badge.textContent = `Dữ liệu Offline (${QUESTION_BANK.length} câu)`;
+        return;
+      }
+      try {
+        const res = await fetch(`${GAS_API_URL}?action=getQuestions`);
+        const json = await res.json();
+        if (json.status === "ok" && Array.isArray(json.questions) && json.questions.length > 0) {
+          QUESTION_BANK = json.questions;
+          badge.textContent = `Đồng bộ Google Sheet (${QUESTION_BANK.length} câu)`;
+          badge.classList.remove('local');
+          updatePracticeCount();
+        } else {
+          badge.textContent = `Dữ liệu cục bộ (${QUESTION_BANK.length} câu)`;
+        }
+      } catch (err) {
+        console.warn("Không tải được từ Sheet, dùng dữ liệu cục bộ:", err);
+        badge.textContent = `Dữ liệu cục bộ (${QUESTION_BANK.length} câu)`;
+      }
+    }
+
+    // 1. Khởi tạo Checkbox chọn phần
+    function initCheckboxes() {
+      const container = document.getElementById('topic-checkboxes');
+      container.innerHTML = '';
+      ALL_TOPICS.forEach(topic => {
+        const label = document.createElement('label');
+        label.className = 'chk-item';
+        label.innerHTML = `
+          <input type="checkbox" value="${topic.id}" ${selectedTopics.has(topic.id) ? 'checked' : ''}>
+          <span>${topic.title}</span>
+        `;
+        label.querySelector('input').addEventListener('change', (e) => {
+          if (e.target.checked) selectedTopics.add(topic.id);
+          else selectedTopics.delete(topic.id);
+          onFilterChange();
+        });
+        container.appendChild(label);
+      });
+    }
+
+    document.getElementById('btn-select-all').onclick = () => {
+      selectedTopics = new Set(ALL_TOPICS.map(t => t.id));
+      initCheckboxes();
+      onFilterChange();
+    };
+
+    document.getElementById('btn-deselect-all').onclick = () => {
+      selectedTopics.clear();
+      initCheckboxes();
+      onFilterChange();
+    };
+
+    function onFilterChange() {
+      renderTheory();
+      updatePracticeCount();
+    }
+
+    // 2. Chuyển đổi Tab
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        const tabId = btn.dataset.tab;
+        document.getElementById('tab-' + tabId).classList.add('active');
+
+        const filterPanel = document.getElementById('filter-panel');
+        const isRunningExam = !document.getElementById('exam-running').classList.contains('hidden');
+        if (tabId === 'admin' || (tabId === 'exam' && isRunningExam)) {
+          filterPanel.classList.add('hidden');
+        } else {
+          filterPanel.classList.remove('hidden');
+        }
+      });
+    });
+
+    // 3. Hiển thị Lý thuyết
+    function renderTheory() {
+      const container = document.getElementById('theory-container');
+      const filtered = DATA_LY_THUYET.filter(item => selectedTopics.has(item.topicId));
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="panel muted">Vui lòng tích chọn ít nhất một phần ở trên để xem nội dung lý thuyết.</div>`;
+        return;
+      }
+      container.innerHTML = filtered.map(sec => `
+        <article class="panel theory-card">
+          <div class="topic-badge">${sec.partName}</div>
+          <h2>${sec.title}</h2>
+          <div class="theory-box core">
+            <strong>💡 Tóm tắt cốt lõi:</strong>
+            <p>${sec.summary}</p>
+          </div>
+          ${sec.example ? `<div class="theory-box example"><strong>📌 Ví dụ dễ hiểu:</strong><p>${sec.example}</p></div>` : ''}
+          ${sec.recall && sec.recall.length ? `
+          <div class="theory-box recall">
+            <strong>🧠 Câu hỏi tự kiểm tra trí nhớ (Active Recall):</strong>
+            <ul>
+              ${sec.recall.map(q => `<li><b>Hỏi:</b> ${q.q} <br><span class="ans-toggle" onclick="this.nextElementSibling.classList.toggle('hidden')">👁️ Xem gợi ý trả lời</span><div class="recall-ans hidden">${q.a}</div></li>`).join('')}
+            </ul>
+          </div>` : ''}
+        </article>
+      `).join('');
+    }
+
+    // 4. Chế độ Bài tập
+    function updatePracticeCount() {
+      const count = QUESTION_BANK.filter(q => selectedTopics.has(q.topicId)).length;
+      document.getElementById('practice-count').textContent = `${count} câu hỏi được chọn`;
+    }
+
+    document.getElementById('btn-start-practice').onclick = () => {
+      let pool = QUESTION_BANK.filter(q => selectedTopics.has(q.topicId));
+      if (pool.length === 0) return alert('Bạn chưa chọn phần nào có câu hỏi!');
+      if (document.getElementById('shuffle-practice').checked) {
+        pool = shuffleArray([...pool]);
+      }
+      const area = document.getElementById('practice-area');
+      const letters = ['A', 'B', 'C', 'D'];
+      area.innerHTML = pool.map((q, idx) => `
+        <div class="panel q-card" id="prac-q-${idx}">
+          <div class="small muted">${q.section}</div>
+          <h3>Câu ${idx + 1}. ${q.q}</h3>
+          <div class="opts-list">
+            ${q.opts.map((opt, oIdx) => `
+              <button class="opt-btn" onclick="checkPracticeAnswer(${idx}, ${oIdx}, ${q.a})">
+                <b>${letters[oIdx]}.</b> ${opt}
+              </button>
+            `).join('')}
+          </div>
+          <div class="feedback hidden" id="prac-fb-${idx}"><b>Giải thích:</b> ${q.exp}</div>
+        </div>
+      `).join('');
+    };
+
+    window.checkPracticeAnswer = (qIdx, chosenIdx, correctIdx) => {
+      const card = document.getElementById(`prac-q-${qIdx}`);
+      card.querySelectorAll('.opt-btn').forEach((b, i) => {
+        b.disabled = true;
+        if (i === correctIdx) b.classList.add('correct');
+        else if (i === chosenIdx) b.classList.add('wrong');
+      });
+      const fb = document.getElementById(`prac-fb-${qIdx}`);
+      fb.classList.remove('hidden');
+      fb.classList.add(chosenIdx === correctIdx ? 'good' : 'bad');
+    };
+
+    // Thuật toán xáo trộn ngẫu nhiên Fisher-Yates
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    // 5. Chế độ Kiểm tra (Bắt buộc nhập tên + Xáo ngẫu nhiên 50 câu + Đẩy điểm lên Sheet)
+    document.getElementById('btn-start-exam').onclick = () => {
+      const fullName = document.getElementById('student-name').value.trim();
+      const studentClass = document.getElementById('student-class').value.trim();
+
+      if (!fullName) {
+        alert('Vui lòng nhập Họ và tên trước khi vào làm bài kiểm tra!');
+        document.getElementById('student-name').focus();
+        return;
+      }
+
+      const scope = document.getElementById('exam-scope').value;
+      const durationMin = parseInt(document.getElementById('exam-duration-min').value, 10);
+      const EXAM_LIMIT = 50; // Luôn xáo trộn ngẫu nhiên 50 câu
+
+      let pool = scope === 'all'
+        ? [...QUESTION_BANK]
+        : QUESTION_BANK.filter(q => selectedTopics.has(q.topicId));
+
+      if (pool.length === 0) {
+        alert('Không có câu hỏi nào trong phạm vi bạn đã chọn!');
+        return;
+      }
+
+      examQuestionsList = shuffleArray(pool).slice(0, Math.min(EXAM_LIMIT, pool.length));
+      examAnswers = {};
+      examStartTime = Date.now();
+
+      document.getElementById('running-student-info').textContent = studentClass ? `${fullName} (${studentClass})` : fullName;
+      document.getElementById('filter-panel').classList.add('hidden');
+      document.getElementById('exam-setup').classList.add('hidden');
+      document.getElementById('exam-result').classList.add('hidden');
+      document.getElementById('exam-running').classList.remove('hidden');
+
+      renderExamQuestions();
+      startTimer(durationMin * 60);
+    };
+
+    function renderExamQuestions() {
+      const letters = ['A', 'B', 'C', 'D'];
+      document.getElementById('exam-progress').textContent = `0/${examQuestionsList.length}`;
+      const container = document.getElementById('exam-questions');
+      container.innerHTML = examQuestionsList.map((q, idx) => `
+        <div class="panel q-card">
+          <div class="small muted">${q.section}</div>
+          <h3>Câu ${idx + 1}. ${q.q}</h3>
+          <div class="opts-list">
+            ${q.opts.map((opt, oIdx) => `
+              <label class="opt-radio">
+                <input type="radio" name="exam_q_${idx}" value="${oIdx}" onchange="recordExamAns(${idx}, ${oIdx})">
+                <span><b>${letters[oIdx]}.</b> ${opt}</span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.recordExamAns = (qIdx, oIdx) => {
+      examAnswers[qIdx] = oIdx;
+      document.getElementById('exam-progress').textContent = `${Object.keys(examAnswers).length}/${examQuestionsList.length}`;
+    };
+
+    function startTimer(seconds) {
+      clearInterval(examTimer);
+      let rem = seconds;
+      const display = document.getElementById('timer-display');
+      const updateDisp = () => {
+        const m = String(Math.floor(rem / 60)).padStart(2, '0');
+        const s = String(rem % 60).padStart(2, '0');
+        display.textContent = `${m}:${s}`;
+      };
+      updateDisp();
+      examTimer = setInterval(() => {
+        rem--;
+        updateDisp();
+        if (rem <= 0) {
+          clearInterval(examTimer);
+          alert('Hết giờ làm bài! Hệ thống tự động nộp bài.');
+          submitExam();
+        }
+      }, 1000);
+    }
+
+    document.getElementById('btn-submit-exam').onclick = () => {
+      if (confirm('Bạn có chắc chắn muốn nộp bài kiểm tra không?')) {
+        submitExam();
+      }
+    };
+
+    async function submitExam() {
+      clearInterval(examTimer);
+      const elapsedSec = Math.round((Date.now() - examStartTime) / 1000);
+      const durationStr = `${Math.floor(elapsedSec / 60)}p ${elapsedSec % 60}s`;
+
+      const fullName = document.getElementById('student-name').value.trim();
+      const studentClass = document.getElementById('student-class').value.trim();
+      const scopeText = document.getElementById('exam-scope').value === 'all' ? 'Toàn bộ chương' : 'Tùy chọn phần';
+
+      document.getElementById('exam-running').classList.add('hidden');
+      document.getElementById('filter-panel').classList.remove('hidden');
+
+      let correctCount = 0;
+      const letters = ['A', 'B', 'C', 'D'];
+
+      const reviewHtml = examQuestionsList.map((q, idx) => {
+        const userAns = examAnswers[idx];
+        const isRight = userAns === q.a;
+        if (isRight) correctCount++;
+        return `
+          <div class="review-item ${isRight ? 'good' : 'bad'}">
+            <b>Câu ${idx + 1}: ${q.q}</b>
+            <p>Bạn chọn: <b>${userAns !== undefined ? letters[userAns] + '. ' + q.opts[userAns] : 'Bỏ trống'}</b></p>
+            <p>Đáp án đúng: <b>${letters[q.a]}. ${q.opts[q.a]}</b></p>
+            <p class="small"><i>Giải thích: ${q.exp}</i></p>
+          </div>
+        `;
+      }).join('');
+
+      const score10 = ((correctCount / examQuestionsList.length) * 10).toFixed(2);
+      const resBox = document.getElementById('exam-result');
+      resBox.classList.remove('hidden');
+      resBox.innerHTML = `
+        <h2>📊 Kết quả bài kiểm tra của ${fullName}</h2>
+        <div class="score-big">${score10} / 10 điểm</div>
+        <p>Số câu đúng: <b>${correctCount} / ${examQuestionsList.length}</b> câu • Thời gian làm: <b>${durationStr}</b></p>
+        <p id="sheet-save-status" class="small" style="font-weight:600; color:#2563eb;">⏳ Đang gửi kết quả lên Google Sheet...</p>
+        <button class="primary" onclick="location.reload()">Làm đề mới</button>
+        <hr style="margin: 18px 0; border: 0; border-top: 1px solid #dce4f0;">
+        <h3>Chi tiết bài làm:</h3>
+        ${reviewHtml}
+      `;
+      resBox.scrollIntoView({ behavior: 'smooth' });
+
+      // Đẩy dữ liệu lên Google Sheet
+      const statusEl = document.getElementById('sheet-save-status');
+      if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
+        statusEl.textContent = "⚠️ Chưa cấu hình URL Google Apps Script nên điểm chỉ hiển thị tại máy.";
+        statusEl.style.color = "#d97706";
+        return;
+      }
+
+      try {
+        const response = await fetch(GAS_API_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "submitResult",
+            fullName: fullName,
+            studentClass: studentClass,
+            scope: scopeText,
+            correctCount: correctCount,
+            totalQuestions: examQuestionsList.length,
+            score: score10,
+            duration: durationStr
+          })
+        });
+        const resJson = await response.json();
+        if (resJson.status === "ok") {
+          statusEl.textContent = "✅ Đã lưu kết quả lên hệ thống Google Sheet thành công!";
+          statusEl.style.color = "#16a34a";
+        } else {
+          statusEl.textContent = "❌ Lỗi lưu điểm: " + resJson.message;
+          statusEl.style.color = "#dc2626";
+        }
+      } catch (e) {
+        statusEl.textContent = "❌ Không thể kết nối máy chủ Google Sheet để lưu điểm.";
+        statusEl.style.color = "#dc2626";
+      }
+    }
+
+    // 6. Chức năng Quản trị (Nhập mật khẩu xem điểm trực tiếp)
+    async function fetchAdminResults(password) {
+      const msgEl = document.getElementById('admin-msg');
+      if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
+        msgEl.textContent = "Bạn chưa dán URL Google Apps Script vào biến GAS_API_URL trong file index.html!";
+        return;
+      }
+      msgEl.textContent = "Đang kiểm tra mật khẩu và tải dữ liệu...";
+      try {
+        const res = await fetch(GAS_API_URL, {
+          method: "POST",
+          body: JSON.stringify({ action: "getResults", password: password })
+        });
+        const json = await res.json();
+        if (json.status === "unauthorized") {
+          msgEl.textContent = "❌ Mật khẩu quản trị không chính xác!";
+          return;
+        }
+        if (json.status === "ok") {
+          currentAdminPass = password;
+          cachedAdminResults = json.results || [];
+          msgEl.textContent = "";
+          document.getElementById('admin-login-box').classList.add('hidden');
+          document.getElementById('admin-dashboard').classList.remove('hidden');
+          renderAdminTable(cachedAdminResults);
+        } else {
+          msgEl.textContent = "Lỗi: " + json.message;
+        }
+      } catch (err) {
+        msgEl.textContent = "Lỗi kết nối tới Google Apps Script.";
+      }
+    }
+
+    function renderAdminTable(rows) {
+      const tbody = document.getElementById('admin-table-body');
+      document.getElementById('admin-summary-text').textContent = `Tổng số lượt nộp bài: ${rows.length}`;
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;" class="muted">Chưa có thí sinh nào nộp bài.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map((r, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td>${r[0] || ''}</td>
+          <td><b>${r[1] || ''}</b></td>
+          <td>${r[2] || '-'}</td>
+          <td>${r[3] || ''}</td>
+          <td>${r[4]}/${r[5]}</td>
+          <td><b style="color:#1d4ed8;">${r[6]}</b></td>
+          <td>${r[7] || ''}</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('btn-admin-login').onclick = () => {
+      const pass = document.getElementById('admin-password').value;
+      if (!pass) return;
+      fetchAdminResults(pass);
+    };
+
+    document.getElementById('btn-admin-refresh').onclick = () => {
+      if (currentAdminPass) fetchAdminResults(currentAdminPass);
+    };
+
+    document.getElementById('btn-admin-logout').onclick = () => {
+      currentAdminPass = "";
+      document.getElementById('admin-password').value = "";
+      document.getElementById('admin-dashboard').classList.add('hidden');
+      document.getElementById('admin-login-box').classList.remove('hidden');
+    };
+
+    document.getElementById('btn-admin-export').onclick = () => {
+      if (!cachedAdminResults.length) return alert("Không có dữ liệu để xuất!");
+      const header = ["ThoiGian", "HoTen", "Lop_MaSV", "PhamVi", "SoCauDung", "TongCau", "DiemSo", "ThoiGianLam"];
+      const csvRows = [header.join(","), ...cachedAdminResults.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))];
+      const blob = new Blob(["\uFEFF" + csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Bang_Diem_Triet_Hoc_Mac_Lenin.csv";
+      a.click();
+    };
+
+    // Khởi chạy
+    initCheckboxes();
+    renderTheory();
+    updatePracticeCount();
+    loadQuestionsFromSheet();
+  </script>
+</body>
+</html>
+Đã xử lý và phân tích bằng mã
