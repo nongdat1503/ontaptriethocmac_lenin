@@ -205,7 +205,66 @@
     let currentAdminPass = "";
     let cachedAdminResults = [];
 
-    // 0. Tải câu hỏi từ Google Sheet (nếu đã cấu hình GAS_API_URL và sheet CauHoi có dữ liệu)
+    let THEORY_BANK = typeof DATA_LY_THUYET !== "undefined" ? [...DATA_LY_THUYET] : [];
+    let sheetTheorySynced = false;
+    let sheetQuestionsSynced = false;
+
+    function updateDataSourceBadge() {
+      const badge = document.getElementById('data-source-badge');
+      if (!badge) return;
+      if (sheetQuestionsSynced && sheetTheorySynced) {
+        badge.textContent = `Đồng bộ Sheet: ${QUESTION_BANK.length} câu • ${THEORY_BANK.length} lý thuyết`;
+        badge.classList.remove('local');
+      } else if (sheetQuestionsSynced) {
+        badge.textContent = `Đồng bộ Sheet (${QUESTION_BANK.length} câu)`;
+        badge.classList.remove('local');
+      } else if (sheetTheorySynced) {
+        badge.textContent = `Lý thuyết Sheet (${THEORY_BANK.length} phần) • ${QUESTION_BANK.length} câu cục bộ`;
+        badge.classList.remove('local');
+      } else {
+        badge.textContent = `Dữ liệu cục bộ (${QUESTION_BANK.length} câu)`;
+        badge.classList.add('local');
+      }
+    }
+
+    function normalizeTheoryRow(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      const topicId = String(raw.topicId || raw.ma_phan || raw.topic_id || raw.id || "").trim();
+      if (!topicId) return null;
+
+      let recallList = [];
+      if (Array.isArray(raw.recall)) {
+        recallList = raw.recall;
+      } else if (typeof raw.recall === "string" && raw.recall.trim()) {
+        try {
+          const parsed = JSON.parse(raw.recall);
+          if (Array.isArray(parsed)) recallList = parsed;
+        } catch (_) {
+          recallList = raw.recall
+            .split("\n")
+            .map(line => line.trim())
+            .filter(Boolean)
+            .map(line => {
+              const parts = line.split("|");
+              return {
+                q: (parts[0] || line).replace(/^Hỏi:\s*/i, "").trim(),
+                a: (parts[1] || "Xem lại phần tóm tắt cốt lõi ở trên.").replace(/^(Đáp|Gợi ý):\s*/i, "").trim()
+              };
+            });
+        }
+      }
+
+      return {
+        topicId,
+        partName: String(raw.partName || raw.ten_phan || raw.part_name || topicId).trim(),
+        title: String(raw.title || raw.ten_chuyen_de || raw.tom_tat_trong_tam || topicId).trim(),
+        summary: String(raw.summary || raw.tom_tat_trong_tam || raw.noi_dung || "").trim(),
+        example: String(raw.example || raw.y_nghia_phuong_phap_luan || raw.vi_du || "").trim(),
+        recall: recallList
+      };
+    }
+
+    // 0a. Tải câu hỏi từ Google Sheet (trang tính CauHoi)
     async function loadQuestionsFromSheet() {
       const badge = document.getElementById('data-source-badge');
       if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
@@ -217,15 +276,38 @@
         const json = await res.json();
         if (json.status === "ok" && Array.isArray(json.questions) && json.questions.length > 0) {
           QUESTION_BANK = json.questions;
-          badge.textContent = `Đồng bộ Google Sheet (${QUESTION_BANK.length} câu)`;
-          badge.classList.remove('local');
+          sheetQuestionsSynced = true;
+          updateDataSourceBadge();
           updatePracticeCount();
         } else {
-          badge.textContent = `Dữ liệu cục bộ (${QUESTION_BANK.length} câu)`;
+          updateDataSourceBadge();
         }
       } catch (err) {
-        console.warn("Không tải được từ Sheet, dùng dữ liệu cục bộ:", err);
-        badge.textContent = `Dữ liệu cục bộ (${QUESTION_BANK.length} câu)`;
+        console.warn("Không tải được câu hỏi từ Sheet, dùng dữ liệu cục bộ:", err);
+        updateDataSourceBadge();
+      }
+    }
+
+    // 0b. Tải lý thuyết từ Google Sheet (cùng tệp Sheet, trang tính LyThuyet)
+    async function loadTheoryFromSheet() {
+      if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
+        return;
+      }
+      try {
+        const res = await fetch(`${GAS_API_URL}?action=getTheory&sheet=LyThuyet`);
+        const json = await res.json();
+        const rawList = Array.isArray(json.theory) ? json.theory : (Array.isArray(json.data) ? json.data : []);
+        if (json.status === "ok" && rawList.length > 0) {
+          const normalized = rawList.map(normalizeTheoryRow).filter(Boolean);
+          if (normalized.length > 0) {
+            THEORY_BANK = normalized;
+            sheetTheorySynced = true;
+            updateDataSourceBadge();
+            renderTheory();
+          }
+        }
+      } catch (err) {
+        console.warn("Không tải được lý thuyết từ sheet LyThuyet, dùng dữ liệu cục bộ:", err);
       }
     }
 
@@ -288,7 +370,7 @@
     // 3. Hiển thị Lý thuyết
     function renderTheory() {
       const container = document.getElementById('theory-container');
-      const filtered = DATA_LY_THUYET.filter(item => selectedTopics.has(item.topicId));
+      const filtered = THEORY_BANK.filter(item => selectedTopics.has(item.topicId));
       if (filtered.length === 0) {
         container.innerHTML = `<div class="panel muted">Vui lòng tích chọn ít nhất một phần ở trên để xem nội dung lý thuyết.</div>`;
         return;
@@ -622,6 +704,7 @@
     renderTheory();
     updatePracticeCount();
     loadQuestionsFromSheet();
+    loadTheoryFromSheet();
   </script>
 </body>
 </html>
