@@ -21,6 +21,14 @@
     .status-pill.warn { background: #fef3c7; color: #92400e; }
     .status-pill.danger { background: #fee2e2; color: #991b1b; }
 
+    /* Chống bôi đen / copy khi đang trong phòng thi */
+    .no-select {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+    }
+
     /* Thanh cảnh báo chống chuyển tab cạnh nút Nộp bài */
     .sticky-timer { flex-wrap: wrap; gap: 10px; }
     .tab-warning-badge {
@@ -101,13 +109,13 @@
       <div id="practice-area"></div>
     </main>
 
-    <!-- TAB 3: KIỂM TRA (BẮT BUỘC NHẬP TÊN + CHỐNG CHUYỂN TAB) -->
+    <!-- TAB 3: KIỂM TRA (BẮT BUỘC NHẬP TÊN + TOÀN MÀN HÌNH + CHỐNG GIAN LẬN) -->
     <main id="tab-exam" class="tab-content">
       <div class="panel" id="exam-setup">
         <h3>📝 Thông tin thí sinh & Cấu hình đề kiểm tra</h3>
         <p class="muted">Đề thi sẽ xáo trộn ngẫu nhiên <b>50 câu hỏi</b> (thời gian 60 phút). Kết quả tự động gửi về bảng điểm Google Sheet.</p>
         <div class="anticheat-banner" style="background:#fffbeb; border-color:#fcd34d; color:#92400e;">
-          ⚠️ <b>Quy chế chống gian lận:</b> Khi đã vào phòng thi, hệ thống sẽ giám sát việc chuyển tab / thu nhỏ / rời cửa sổ trình duyệt. Cảnh báo tối đa <b>3 lần</b> — đến lần thứ 3 bài thi sẽ <b>tự động nộp</b> và ghi nhận cảnh báo lên Google Sheet (Admin kiểm tra được).
+          ⚠️ <b>Chế độ ôn tập & kiểm tra đa thiết bị:</b> Khóa <b>sao chép / chuột phải / bôi đen</b> trên cả PC và điện thoại; giám sát <b>chuyển tab / mất tiêu điểm</b> (tối đa <b>3 lần</b> sẽ tự nộp). Trên <b>PC</b> có thêm tự động <b>Toàn màn hình</b> và bắt rời chuột; trên <b>điện thoại</b> tự nới lỏng 2 luật này để tránh báo nhầm.
         </div>
 
         <div class="form-grid">
@@ -139,15 +147,16 @@
           </label>
         </div>
 
-        <button class="primary" id="btn-start-exam" style="margin-top: 16px;">🚀 Vào phòng thi (Xáo 50 câu)</button>
+        <button class="primary" id="btn-start-exam" style="margin-top: 16px;">🚀 Vào phòng thi (Toàn màn hình)</button>
       </div>
 
-      <div id="exam-running" class="hidden">
+      <div id="exam-running" class="hidden no-select">
         <div class="sticky-timer">
           <span>👤 <b id="running-student-info"></b></span>
           <span>⏳ <b id="timer-display">60:00</b></span>
           <span>Đã làm: <b id="exam-progress">0/50</b></span>
-          <span id="tab-warning-badge" class="tab-warning-badge">🛡️ Rời tab: <b id="tab-switch-count">0/3</b></span>
+          <span id="tab-warning-badge" class="tab-warning-badge">🛡️ Vi phạm: <b id="tab-switch-count">0/3</b></span>
+          <button type="button" class="btn-sm hidden" id="btn-reenter-fullscreen">⛶ Toàn màn hình</button>
           <button class="primary btn-sm" id="btn-submit-exam">Nộp bài</button>
         </div>
         <div id="anticheat-alert-box" class="anticheat-banner hidden"></div>
@@ -233,6 +242,8 @@
     ];
 
     const MAX_TAB_SWITCHES = 3;
+    const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+      || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 900);
 
     let QUESTION_BANK = typeof DATA_CAU_HOI !== "undefined" ? [...DATA_CAU_HOI] : [];
     let selectedTopics = new Set(ALL_TOPICS.map(t => t.id));
@@ -244,6 +255,7 @@
     let isSubmittingExam = false;
     let tabSwitchCount = 0;
     let lastTabViolationAt = 0;
+    let violationReasons = [];
     let currentAdminPass = "";
     let cachedAdminResults = [];
 
@@ -350,7 +362,6 @@
       };
     }
 
-    // 0a. Tải câu hỏi từ Google Sheet
     async function loadQuestionsFromSheet() {
       const badge = document.getElementById('data-source-badge');
       if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
@@ -374,11 +385,8 @@
       }
     }
 
-    // 0b. Tải lý thuyết từ Google Sheet
     async function loadTheoryFromSheet() {
-      if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
-        return;
-      }
+      if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) return;
       try {
         const res = await fetch(`${GAS_API_URL}?action=getTheory&sheet=LyThuyet`);
         const json = await res.json();
@@ -397,7 +405,6 @@
       }
     }
 
-    // 1. Khởi tạo Checkbox chọn phần
     function initCheckboxes() {
       const container = document.getElementById('topic-checkboxes');
       container.innerHTML = '';
@@ -434,7 +441,6 @@
       updatePracticeCount();
     }
 
-    // 2. Chuyển đổi Tab
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -453,7 +459,6 @@
       });
     });
 
-    // 3. Hiển thị Lý thuyết
     function renderTheory() {
       const container = document.getElementById('theory-container');
       const filtered = THEORY_BANK.filter(item => selectedTopics.has(item.topicId));
@@ -481,7 +486,6 @@
       `).join('');
     }
 
-    // 4. Chế độ Bài tập
     function updatePracticeCount() {
       const count = QUESTION_BANK.filter(q => selectedTopics.has(q.topicId)).length;
       document.getElementById('practice-count').textContent = `${count} câu hỏi được chọn`;
@@ -532,9 +536,48 @@
     }
 
     // =========================================================================
-    // CHỨC NĂNG CHỐNG CHUYỂN TAB / RỜI CỬA SỔ TRONG PHÒNG THI
+    // HỆ THỐNG CHỐNG GIAN LẬN: TOÀN MÀN HÌNH + CHỐNG COPY + MẤT TIÊU ĐIỂM CHUỘT
     // =========================================================================
-    function updateTabWarningUI() {
+    async function enterFullscreenSafe() {
+      if (isMobileDevice) {
+        updateFullscreenButton();
+        return;
+      }
+      const el = document.documentElement;
+      try {
+        if (!document.fullscreenElement) {
+          if (el.requestFullscreen) await el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+        }
+      } catch (err) {
+        console.warn("Không thể bật toàn màn hình tự động:", err);
+      }
+      updateFullscreenButton();
+    }
+
+    function exitFullscreenSafe() {
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    function updateFullscreenButton() {
+      const btn = document.getElementById('btn-reenter-fullscreen');
+      if (!btn) return;
+      if (!isMobileDevice && isExamActive && !document.fullscreenElement) {
+        btn.classList.remove('hidden');
+      } else {
+        btn.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-reenter-fullscreen').onclick = () => {
+      enterFullscreenSafe();
+    };
+
+    function updateTabWarningUI(lastReason = '') {
       const badge = document.getElementById('tab-warning-badge');
       const countEl = document.getElementById('tab-switch-count');
       const alertBox = document.getElementById('anticheat-alert-box');
@@ -550,42 +593,81 @@
           alertBox.textContent = '';
         } else if (tabSwitchCount < MAX_TAB_SWITCHES) {
           alertBox.classList.remove('hidden');
-          alertBox.textContent = `⚠️ Cảnh báo lần ${tabSwitchCount}/${MAX_TAB_SWITCHES}: Bạn vừa chuyển tab / rời khỏi màn hình thi! Nếu vi phạm thêm ${MAX_TAB_SWITCHES - tabSwitchCount} lần nữa, hệ thống sẽ tự động nộp bài.`;
+          alertBox.textContent = `⚠️ Cảnh báo lần ${tabSwitchCount}/${MAX_TAB_SWITCHES}${lastReason ? ' (' + lastReason + ')' : ''}: Nếu vi phạm thêm ${MAX_TAB_SWITCHES - tabSwitchCount} lần nữa, hệ thống sẽ tự động nộp bài.`;
         } else {
           alertBox.classList.remove('hidden');
-          alertBox.textContent = `⛔ Đã vi phạm rời tab ${MAX_TAB_SWITCHES}/${MAX_TAB_SWITCHES} lần. Hệ thống tự động nộp bài!`;
+          alertBox.textContent = `⛔ Đã vi phạm ${MAX_TAB_SWITCHES}/${MAX_TAB_SWITCHES} lần. Hệ thống tự động nộp bài!`;
         }
       }
     }
 
-    function handleTabViolation() {
+    function handleViolation(reasonLabel) {
       if (!isExamActive || isSubmittingExam) return;
       const now = Date.now();
-      // Chống đếm trùng khi blur + visibilitychange cùng bắn một lúc
-      if (now - lastTabViolationAt < 800) return;
+      // Chống đếm trùng khi nhiều sự kiện (blur + visibilitychange + mouseleave + fullscreenchange) bắn cùng lúc
+      if (now - lastTabViolationAt < 1000) return;
       lastTabViolationAt = now;
 
       tabSwitchCount++;
-      updateTabWarningUI();
+      violationReasons.push(reasonLabel);
+      updateTabWarningUI(reasonLabel);
 
       if (tabSwitchCount >= MAX_TAB_SWITCHES) {
-        alert(`⛔ Bạn đã rời khỏi tab thi ${MAX_TAB_SWITCHES}/${MAX_TAB_SWITCHES} lần! Hệ thống sẽ tự động nộp bài ngay bây giờ.`);
-        submitExam(`Tự nộp do rời tab ${MAX_TAB_SWITCHES} lần`);
+        alert(`⛔ Bạn đã vi phạm quy chế thi ${MAX_TAB_SWITCHES}/${MAX_TAB_SWITCHES} lần (lần cuối: ${reasonLabel})! Hệ thống sẽ tự động nộp bài ngay bây giờ.`);
+        submitExam(`Tự nộp do vi phạm ${MAX_TAB_SWITCHES} lần`);
       } else {
-        alert(`⚠️ Cảnh báo gian lận (${tabSwitchCount}/${MAX_TAB_SWITCHES}): Vui lòng không chuyển tab hoặc thoát khỏi màn hình thi. Còn ${MAX_TAB_SWITCHES - tabSwitchCount} lần cảnh báo trước khi tự động nộp bài!`);
+        alert(`⚠️ Cảnh báo gian lận (${tabSwitchCount}/${MAX_TAB_SWITCHES}): Phát hiện "${reasonLabel}". Còn ${MAX_TAB_SWITCHES - tabSwitchCount} lần cảnh báo trước khi tự động nộp bài!`);
       }
     }
 
+    // 1. Chuyển tab / thu nhỏ cửa sổ
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) handleTabViolation();
+      if (document.hidden) handleViolation('Chuyển tab / thu nhỏ cửa sổ');
     });
 
+    // 2. Mất tiêu điểm cửa sổ (Alt+Tab, click sang app khác)
     window.addEventListener('blur', () => {
-      handleTabViolation();
+      handleViolation('Mất tiêu điểm cửa sổ');
+    });
+
+    // 3. Rời chuột ra khỏi khung trang thi (chỉ áp dụng cho PC/chuột)
+    document.documentElement.addEventListener('mouseleave', () => {
+      if (!isMobileDevice) handleViolation('Di chuột ra ngoài vùng thi');
+    });
+
+    // 4. Thoát chế độ toàn màn hình
+    document.addEventListener('fullscreenchange', () => {
+      updateFullscreenButton();
+      if (!isMobileDevice && isExamActive && !isSubmittingExam && !document.fullscreenElement) {
+        handleViolation('Thoát chế độ toàn màn hình');
+      }
+    });
+
+    // 5. Chặn copy, cut, chuột phải, bôi đen và phím tắt DevTools/Print khi đang thi
+    ['copy', 'cut', 'contextmenu', 'selectstart'].forEach(evtName => {
+      document.addEventListener(evtName, (e) => {
+        if (!isExamActive) return;
+        // Cho phép thao tác bình thường trong ô nhập text nếu có
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        e.preventDefault();
+      });
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (!isExamActive) return;
+      const key = (e.key || '').toLowerCase();
+      const isCtrlOrCmd = e.ctrlKey || e.metaKey;
+      if (
+        e.key === 'F12' ||
+        (isCtrlOrCmd && ['c', 'u', 's', 'p', 'a'].includes(key)) ||
+        (isCtrlOrCmd && e.shiftKey && ['i', 'j', 'c'].includes(key))
+      ) {
+        e.preventDefault();
+      }
     });
 
     // 5. Chế độ Kiểm tra
-    document.getElementById('btn-start-exam').onclick = () => {
+    document.getElementById('btn-start-exam').onclick = async () => {
       const fullName = document.getElementById('student-name').value.trim();
       const studentClass = document.getElementById('student-class').value.trim();
 
@@ -612,7 +694,8 @@
       examAnswers = {};
       examStartTime = Date.now();
       tabSwitchCount = 0;
-      lastTabViolationAt = 0;
+      violationReasons = [];
+      lastTabViolationAt = Date.now(); // Tránh bắt nhầm sự kiện lúc vừa bật fullscreen
       isSubmittingExam = false;
       isExamActive = true;
       updateTabWarningUI();
@@ -624,6 +707,7 @@
       document.getElementById('exam-running').classList.remove('hidden');
 
       renderExamQuestions();
+      await enterFullscreenSafe();
       startTimer(durationMin * 60);
     };
 
@@ -684,6 +768,8 @@
       isSubmittingExam = true;
       isExamActive = false;
       clearInterval(examTimer);
+      exitFullscreenSafe();
+      updateFullscreenButton();
 
       const elapsedSec = Math.round((Date.now() - examStartTime) / 1000);
       const durationStr = `${Math.floor(elapsedSec / 60)}p ${elapsedSec % 60}s`;
@@ -713,11 +799,16 @@
       }).join('');
 
       const score10 = ((correctCount / examQuestionsList.length) * 10).toFixed(2);
+      const detailNote = violationReasons.length ? ` (${violationReasons.join(', ')})` : '';
+      const warningTextForSheet = tabSwitchCount > 0
+        ? `Vi phạm ${tabSwitchCount}/${MAX_TAB_SWITCHES} lần${detailNote}`
+        : '0 lần';
+
       const warningSummary = tabSwitchCount >= MAX_TAB_SWITCHES
-        ? `<span class="status-pill danger">⛔ Rời tab ${tabSwitchCount}/${MAX_TAB_SWITCHES} lần (Tự nộp)</span>`
+        ? `<span class="status-pill danger">⛔ ${warningTextForSheet} (Tự nộp)</span>`
         : (tabSwitchCount > 0
-            ? `<span class="status-pill warn">⚠️ Rời tab ${tabSwitchCount}/${MAX_TAB_SWITCHES} lần</span>`
-            : `<span class="status-pill">✅ Không rời tab</span>`);
+            ? `<span class="status-pill warn">⚠️ ${warningTextForSheet}</span>`
+            : `<span class="status-pill">✅ Không vi phạm</span>`);
 
       const resBox = document.getElementById('exam-result');
       resBox.classList.remove('hidden');
@@ -754,13 +845,13 @@
             score: score10,
             duration: durationStr,
             tabSwitches: tabSwitchCount,
-            warningText: tabSwitchCount > 0 ? `Rời tab ${tabSwitchCount}/${MAX_TAB_SWITCHES} lần` : "0 lần",
+            warningText: warningTextForSheet,
             submitReason: submitReason
           })
         });
         const resJson = await response.json();
         if (resJson.status === "ok") {
-          statusEl.textContent = "✅ Đã lưu kết quả và trạng thái cảnh báo lên Google Sheet thành công!";
+          statusEl.textContent = "✅ Đã lưu kết quả và trạng thái giám sát lên Google Sheet thành công!";
           statusEl.style.color = "#16a34a";
         } else {
           statusEl.textContent = "❌ Lỗi lưu điểm: " + resJson.message;
@@ -772,7 +863,7 @@
       }
     }
 
-    // 6. Chức năng Quản trị (Xem cả cột cảnh báo rời tab & trạng thái nộp)
+    // 6. Chức năng Quản trị
     async function fetchAdminResults(password) {
       const msgEl = document.getElementById('admin-msg');
       if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
@@ -810,11 +901,11 @@
       const violatedCount = rows.filter(r => {
         const w = String(r[8] || '');
         const s = String(r[9] || '');
-        return (w && w !== '0' && w !== '0 lần') || s.includes('rời tab');
+        return (w && w !== '0' && w !== '0 lần') || s.includes('vi phạm') || s.includes('rời tab');
       }).length;
 
       document.getElementById('admin-summary-text').textContent =
-        `Tổng số lượt nộp bài: ${rows.length} • Có cảnh báo rời tab: ${violatedCount}`;
+        `Tổng số lượt nộp bài: ${rows.length} • Có cảnh báo vi phạm: ${violatedCount}`;
 
       if (rows.length === 0) {
         tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;" class="muted">Chưa có thí sinh nào nộp bài.</td></tr>`;
@@ -823,7 +914,7 @@
       tbody.innerHTML = rows.map((r, i) => {
         const warnVal = r[8] !== undefined && r[8] !== '' ? String(r[8]) : '0 lần';
         const reasonVal = r[9] !== undefined && r[9] !== '' ? String(r[9]) : 'Nộp bình thường';
-        const isDanger = warnVal.includes('3/') || reasonVal.includes('rời tab 3') || Number(warnVal) >= 3;
+        const isDanger = warnVal.includes('3/') || reasonVal.includes('vi phạm 3') || reasonVal.includes('rời tab 3') || Number(warnVal) >= 3;
         const isWarn = !isDanger && ((warnVal !== '0' && warnVal !== '0 lần') || Number(warnVal) > 0);
         const pillClass = isDanger ? 'danger' : (isWarn ? 'warn' : '');
         const warnLabel = isDanger ? `⛔ ${warnVal}` : (isWarn ? `⚠️ ${warnVal}` : `✅ ${warnVal}`);
