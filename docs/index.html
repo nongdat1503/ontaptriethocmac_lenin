@@ -255,6 +255,7 @@
     let isSubmittingExam = false;
     let tabSwitchCount = 0;
     let lastTabViolationAt = 0;
+    let isHandlingViolation = false;
     let violationReasons = [];
     let currentAdminPass = "";
     let cachedAdminResults = [];
@@ -602,22 +603,34 @@
     }
 
     function handleViolation(reasonLabel) {
-      if (!isExamActive || isSubmittingExam) return;
+      if (!isExamActive || isSubmittingExam || isHandlingViolation) return;
       const now = Date.now();
-      // Chống đếm trùng khi nhiều sự kiện (blur + visibilitychange + mouseleave + fullscreenchange) bắn cùng lúc
-      if (now - lastTabViolationAt < 1000) return;
+      // Chống đếm trùng khi blur / visibilitychange / mouseleave / fullscreenchange hoặc đóng hộp thoại bắn liên tiếp
+      if (now - lastTabViolationAt < 2500) return;
+
+      isHandlingViolation = true;
       lastTabViolationAt = now;
 
       tabSwitchCount++;
       violationReasons.push(reasonLabel);
       updateTabWarningUI(reasonLabel);
 
-      if (tabSwitchCount >= MAX_TAB_SWITCHES) {
-        alert(`⛔ Bạn đã vi phạm quy chế thi ${MAX_TAB_SWITCHES}/${MAX_TAB_SWITCHES} lần (lần cuối: ${reasonLabel})! Hệ thống sẽ tự động nộp bài ngay bây giờ.`);
-        submitExam(`Tự nộp do vi phạm ${MAX_TAB_SWITCHES} lần`);
-      } else {
-        alert(`⚠️ Cảnh báo gian lận (${tabSwitchCount}/${MAX_TAB_SWITCHES}): Phát hiện "${reasonLabel}". Còn ${MAX_TAB_SWITCHES - tabSwitchCount} lần cảnh báo trước khi tự động nộp bài!`);
+      const alertBox = document.getElementById('anticheat-alert-box');
+      if (alertBox) {
+        alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
+
+      if (tabSwitchCount >= MAX_TAB_SWITCHES) {
+        isHandlingViolation = false;
+        submitExam(`Tự nộp do vi phạm ${MAX_TAB_SWITCHES} lần`);
+        return;
+      }
+
+      // Dùng setTimeout ngắn để nhả khóa sau khi trình duyệt ổn định focus/fullscreen
+      setTimeout(() => {
+        lastTabViolationAt = Date.now();
+        isHandlingViolation = false;
+      }, 1200);
     }
 
     // 1. Chuyển tab / thu nhỏ cửa sổ
@@ -695,7 +708,8 @@
       examStartTime = Date.now();
       tabSwitchCount = 0;
       violationReasons = [];
-      lastTabViolationAt = Date.now(); // Tránh bắt nhầm sự kiện lúc vừa bật fullscreen
+      isHandlingViolation = false;
+      lastTabViolationAt = Date.now() + 1500; // Tránh bắt nhầm sự kiện lúc vừa bật fullscreen
       isSubmittingExam = false;
       isExamActive = true;
       updateTabWarningUI();
