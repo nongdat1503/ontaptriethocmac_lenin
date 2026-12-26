@@ -18,44 +18,6 @@
     tr:nth-child(even) { background: #f8fafc; }
     .status-pill { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; background: #dcfce7; color: #166534; }
     .status-pill.local { background: #fef3c7; color: #92400e; }
-    .status-pill.warn { background: #fef3c7; color: #92400e; }
-    .status-pill.danger { background: #fee2e2; color: #991b1b; }
-
-    /* Chống bôi đen / copy khi đang trong phòng thi */
-    .no-select {
-      -webkit-user-select: none;
-      -moz-user-select: none;
-      -ms-user-select: none;
-      user-select: none;
-    }
-
-    /* Thanh cảnh báo chống chuyển tab cạnh nút Nộp bài */
-    .sticky-timer { flex-wrap: wrap; gap: 10px; }
-    .tab-warning-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 13px;
-      font-weight: 700;
-      background: #334155;
-      color: #e2e8f0;
-    }
-    .tab-warning-badge.warn { background: #f59e0b; color: #0f172a; }
-    .tab-warning-badge.danger { background: #dc2626; color: #fff; }
-
-    .anticheat-banner {
-      background: #fef2f2;
-      border: 1px solid #fca5a5;
-      color: #991b1b;
-      padding: 12px 16px;
-      border-radius: 10px;
-      margin-bottom: 14px;
-      font-size: 14px;
-      font-weight: 600;
-    }
-
     @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -106,18 +68,21 @@
         </div>
         <button class="primary" id="btn-start-practice">Bắt đầu làm bài tập</button>
       </div>
+      <div class="panel control-bar">
+        <div><strong>Đề cương ôn tập</strong>
+          <div class="small muted" id="outline-count" aria-live="polite"></div>
+        </div>
+        <button type="button" class="primary" id="btn-outline">Ôn riêng đề cương</button>
+      </div>
       <div id="practice-area"></div>
     </main>
 
-    <!-- TAB 3: KIỂM TRA (BẮT BUỘC NHẬP TÊN + TOÀN MÀN HÌNH + CHỐNG GIAN LẬN) -->
+    <!-- TAB 3: KIỂM TRA (BẮT BUỘC NHẬP TÊN) -->
     <main id="tab-exam" class="tab-content">
       <div class="panel" id="exam-setup">
         <h3>📝 Thông tin thí sinh & Cấu hình đề kiểm tra</h3>
         <p class="muted">Đề thi sẽ xáo trộn ngẫu nhiên <b>50 câu hỏi</b> (thời gian 60 phút). Kết quả tự động gửi về bảng điểm Google Sheet.</p>
-        <div class="anticheat-banner" style="background:#fffbeb; border-color:#fcd34d; color:#92400e;">
-          ⚠️ <b>Chế độ ôn tập & kiểm tra đa thiết bị:</b> Khóa <b>sao chép / chuột phải / bôi đen</b> trên cả PC và điện thoại; giám sát <b>chuyển tab / mất tiêu điểm</b> (tối đa <b>3 lần</b> sẽ tự nộp). Trên <b>PC</b> có thêm tự động <b>Toàn màn hình</b> và bắt rời chuột; trên <b>điện thoại</b> tự nới lỏng 2 luật này để tránh báo nhầm.
-        </div>
-
+        
         <div class="form-grid">
           <label class="input-box">
             <span>Họ và tên thí sinh <b style="color:#dc2626">*</b></span>
@@ -134,6 +99,7 @@
             Phạm vi câu hỏi:
             <select id="exam-scope">
               <option value="all">Toàn bộ ngân hàng câu hỏi (Xáo ngẫu nhiên 50 câu)</option>
+              <option value="outline">Chỉ đề cương ôn tập (50 câu ngẫu nhiên)</option>
               <option value="selected">Chỉ lấy từ các phần đang tích chọn ở trên (Tối đa 50 câu)</option>
             </select>
           </label>
@@ -147,19 +113,16 @@
           </label>
         </div>
 
-        <button class="primary" id="btn-start-exam" style="margin-top: 16px;">🚀 Vào phòng thi (Toàn màn hình)</button>
+        <button class="primary" id="btn-start-exam" style="margin-top: 16px;">🚀 Vào phòng thi (Xáo 50 câu)</button>
       </div>
 
-      <div id="exam-running" class="hidden no-select">
+      <div id="exam-running" class="hidden">
         <div class="sticky-timer">
           <span>👤 <b id="running-student-info"></b></span>
           <span>⏳ <b id="timer-display">60:00</b></span>
           <span>Đã làm: <b id="exam-progress">0/50</b></span>
-          <span id="tab-warning-badge" class="tab-warning-badge">🛡️ Vi phạm: <b id="tab-switch-count">0/3</b></span>
-          <button type="button" class="btn-sm hidden" id="btn-reenter-fullscreen">⛶ Toàn màn hình</button>
           <button class="primary btn-sm" id="btn-submit-exam">Nộp bài</button>
         </div>
-        <div id="anticheat-alert-box" class="anticheat-banner hidden"></div>
         <div id="exam-questions"></div>
       </div>
 
@@ -202,8 +165,6 @@
                 <th>Số câu đúng</th>
                 <th>Điểm (Hệ 10)</th>
                 <th>Thời gian làm</th>
-                <th>Cảnh báo rời tab</th>
-                <th>Trạng thái nộp</th>
               </tr>
             </thead>
             <tbody id="admin-table-body"></tbody>
@@ -216,6 +177,7 @@
   <!-- Dữ liệu dự phòng cục bộ -->
   <script src="data-lythuyet.js"></script>
   <script src="data-cauhoi.js"></script>
+  <script src="data-decuong.js"></script>
 
   <script>
     // =========================================================================
@@ -223,7 +185,7 @@
     const GAS_API_URL = "https://script.google.com/macros/s/AKfycbyB1PH7qKgsmY4nL74FyVtgaMPwDAFnb6mNl5QNr0BmuoVNwF6hegWCuzVoQHljtOQS/exec";
     // =========================================================================
 
-    const ALL_TOPICS = [
+        const ALL_TOPICS = [
       { id: "phan-1", title: "Phần 1: Vật chất và phương thức tồn tại của vật chất" },
       { id: "phan-2", title: "Phần 2: Ý thức (Nguồn gốc và bản chất của ý thức)" },
       { id: "phan-3", title: "Phần 3: Mối quan hệ giữa vật chất và ý thức" },
@@ -241,22 +203,29 @@
       { id: "phan-15", title: "Phần 15: Câu hỏi bổ sung nâng cao (Câu 101 – Câu 150)" }
     ];
 
-    const MAX_TAB_SWITCHES = 3;
-    const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
-      || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 900);
-
     let QUESTION_BANK = typeof DATA_CAU_HOI !== "undefined" ? [...DATA_CAU_HOI] : [];
+    let outlineBank = typeof DATA_DE_CUONG === 'undefined' ? [] : [...DATA_DE_CUONG];
+    const normalizedKey = s => String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const isOutline = q => normalizedKey(q.topicId || q.phan) === 'decuong' ||
+      normalizedKey(q.section || q.ten_phan) === 'đềcươngôntập';
+
+    function syncOutline(questions) {
+      const unique = new Map();
+      for (const item of questions.filter(isOutline)) {
+        const key = normalizedKey(item.q);
+        const answer = Number(item.a);
+        if (!key || !Array.isArray(item.opts) || item.opts.length !== 4 ||
+            !item.opts.every(opt => String(opt ?? '').trim()) || item.a == null ||
+            String(item.a).trim() === '' || !Number.isInteger(answer) || answer < 0 || answer > 3) continue;
+        unique.set(key, {...item, a: answer, topicId: 'de-cuong', section: 'Đề cương ôn tập'});
+      }
+      if (unique.size) outlineBank = [...unique.values()];
+    }
     let selectedTopics = new Set(ALL_TOPICS.map(t => t.id));
     let examTimer = null;
     let examStartTime = null;
     let examQuestionsList = [];
     let examAnswers = {};
-    let isExamActive = false;
-    let isSubmittingExam = false;
-    let tabSwitchCount = 0;
-    let lastTabViolationAt = 0;
-    let isHandlingViolation = false;
-    let violationReasons = [];
     let currentAdminPass = "";
     let cachedAdminResults = [];
 
@@ -331,6 +300,7 @@
       const topicId = String(raw.topicId || raw.ma_phan || raw.topic_id || raw.id || "").trim();
       if (!topicId) return null;
 
+      // Hỗ trợ cột gợi ý trả lời riêng biệt trên Sheet: goi_y_tra_loi / goi_y / dap_an / answer
       const separateHint = String(
         raw.goi_y_tra_loi || raw.goi_y || raw.hint || raw.answer || raw.dap_an || raw.tra_loi || ""
       ).trim();
@@ -363,6 +333,7 @@
       };
     }
 
+    // 0a. Tải câu hỏi từ Google Sheet (trang tính CauHoi)
     async function loadQuestionsFromSheet() {
       const badge = document.getElementById('data-source-badge');
       if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
@@ -373,7 +344,9 @@
         const res = await fetch(`${GAS_API_URL}?action=getQuestions`);
         const json = await res.json();
         if (json.status === "ok" && Array.isArray(json.questions) && json.questions.length > 0) {
-          QUESTION_BANK = json.questions;
+          syncOutline(json.questions);
+          const chapters = json.questions.filter(q => !isOutline(q));
+          if (chapters.length) QUESTION_BANK = chapters;
           sheetQuestionsSynced = true;
           updateDataSourceBadge();
           updatePracticeCount();
@@ -386,8 +359,11 @@
       }
     }
 
+    // 0b. Tải lý thuyết từ Google Sheet (cùng tệp Sheet, trang tính LyThuyet)
     async function loadTheoryFromSheet() {
-      if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) return;
+      if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
+        return;
+      }
       try {
         const res = await fetch(`${GAS_API_URL}?action=getTheory&sheet=LyThuyet`);
         const json = await res.json();
@@ -406,6 +382,7 @@
       }
     }
 
+    // 1. Khởi tạo Checkbox chọn phần
     function initCheckboxes() {
       const container = document.getElementById('topic-checkboxes');
       container.innerHTML = '';
@@ -442,6 +419,7 @@
       updatePracticeCount();
     }
 
+    // 2. Chuyển đổi Tab
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -460,6 +438,7 @@
       });
     });
 
+    // 3. Hiển thị Lý thuyết
     function renderTheory() {
       const container = document.getElementById('theory-container');
       const filtered = THEORY_BANK.filter(item => selectedTopics.has(item.topicId));
@@ -487,15 +466,20 @@
       `).join('');
     }
 
+    // 4. Chế độ Bài tập
     function updatePracticeCount() {
+      document.getElementById('outline-count').textContent = outlineBank.length +
+        ' câu trộn ngẫu nhiên, độc lập với các phần đã chọn.';
       const count = QUESTION_BANK.filter(q => selectedTopics.has(q.topicId)).length;
       document.getElementById('practice-count').textContent = `${count} câu hỏi được chọn`;
     }
 
-    document.getElementById('btn-start-practice').onclick = () => {
-      let pool = QUESTION_BANK.filter(q => selectedTopics.has(q.topicId));
+    document.getElementById('btn-start-practice').onclick = () => startPractice(false);
+    document.getElementById('btn-outline').onclick = () => startPractice(true);
+    function startPractice(outline) {
+      let pool = outline ? [...outlineBank] : QUESTION_BANK.filter(q => selectedTopics.has(q.topicId));
       if (pool.length === 0) return alert('Bạn chưa chọn phần nào có câu hỏi!');
-      if (document.getElementById('shuffle-practice').checked) {
+      if (outline || document.getElementById('shuffle-practice').checked) {
         pool = shuffleArray([...pool]);
       }
       const area = document.getElementById('practice-area');
@@ -528,6 +512,7 @@
       fb.classList.add(chosenIdx === correctIdx ? 'good' : 'bad');
     };
 
+    // Thuật toán xáo trộn ngẫu nhiên Fisher-Yates
     function shuffleArray(arr) {
       for (let i = arr.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -536,151 +521,8 @@
       return arr;
     }
 
-    // =========================================================================
-    // HỆ THỐNG CHỐNG GIAN LẬN: TOÀN MÀN HÌNH + CHỐNG COPY + MẤT TIÊU ĐIỂM CHUỘT
-    // =========================================================================
-    async function enterFullscreenSafe() {
-      if (isMobileDevice) {
-        updateFullscreenButton();
-        return;
-      }
-      const el = document.documentElement;
-      try {
-        if (!document.fullscreenElement) {
-          if (el.requestFullscreen) await el.requestFullscreen();
-          else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
-        }
-      } catch (err) {
-        console.warn("Không thể bật toàn màn hình tự động:", err);
-      }
-      updateFullscreenButton();
-    }
-
-    function exitFullscreenSafe() {
-      try {
-        if (document.fullscreenElement && document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
-        }
-      } catch (_) {}
-    }
-
-    function updateFullscreenButton() {
-      const btn = document.getElementById('btn-reenter-fullscreen');
-      if (!btn) return;
-      if (!isMobileDevice && isExamActive && !document.fullscreenElement) {
-        btn.classList.remove('hidden');
-      } else {
-        btn.classList.add('hidden');
-      }
-    }
-
-    document.getElementById('btn-reenter-fullscreen').onclick = () => {
-      enterFullscreenSafe();
-    };
-
-    function updateTabWarningUI(lastReason = '') {
-      const badge = document.getElementById('tab-warning-badge');
-      const countEl = document.getElementById('tab-switch-count');
-      const alertBox = document.getElementById('anticheat-alert-box');
-      if (countEl) countEl.textContent = `${tabSwitchCount}/${MAX_TAB_SWITCHES}`;
-      if (badge) {
-        badge.classList.remove('warn', 'danger');
-        if (tabSwitchCount >= MAX_TAB_SWITCHES) badge.classList.add('danger');
-        else if (tabSwitchCount >= 1) badge.classList.add('warn');
-      }
-      if (alertBox) {
-        if (tabSwitchCount === 0) {
-          alertBox.classList.add('hidden');
-          alertBox.textContent = '';
-        } else if (tabSwitchCount < MAX_TAB_SWITCHES) {
-          alertBox.classList.remove('hidden');
-          alertBox.textContent = `⚠️ Cảnh báo lần ${tabSwitchCount}/${MAX_TAB_SWITCHES}${lastReason ? ' (' + lastReason + ')' : ''}: Nếu vi phạm thêm ${MAX_TAB_SWITCHES - tabSwitchCount} lần nữa, hệ thống sẽ tự động nộp bài.`;
-        } else {
-          alertBox.classList.remove('hidden');
-          alertBox.textContent = `⛔ Đã vi phạm ${MAX_TAB_SWITCHES}/${MAX_TAB_SWITCHES} lần. Hệ thống tự động nộp bài!`;
-        }
-      }
-    }
-
-    function handleViolation(reasonLabel) {
-      if (!isExamActive || isSubmittingExam || isHandlingViolation) return;
-      const now = Date.now();
-      // Chống đếm trùng khi blur / visibilitychange / mouseleave / fullscreenchange hoặc đóng hộp thoại bắn liên tiếp
-      if (now - lastTabViolationAt < 2500) return;
-
-      isHandlingViolation = true;
-      lastTabViolationAt = now;
-
-      tabSwitchCount++;
-      violationReasons.push(reasonLabel);
-      updateTabWarningUI(reasonLabel);
-
-      const alertBox = document.getElementById('anticheat-alert-box');
-      if (alertBox) {
-        alertBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-
-      if (tabSwitchCount >= MAX_TAB_SWITCHES) {
-        isHandlingViolation = false;
-        submitExam(`Tự nộp do vi phạm ${MAX_TAB_SWITCHES} lần`);
-        return;
-      }
-
-      // Dùng setTimeout ngắn để nhả khóa sau khi trình duyệt ổn định focus/fullscreen
-      setTimeout(() => {
-        lastTabViolationAt = Date.now();
-        isHandlingViolation = false;
-      }, 1200);
-    }
-
-    // 1. Chuyển tab / thu nhỏ cửa sổ
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) handleViolation('Chuyển tab / thu nhỏ cửa sổ');
-    });
-
-    // 2. Mất tiêu điểm cửa sổ (Alt+Tab, click sang app khác)
-    window.addEventListener('blur', () => {
-      handleViolation('Mất tiêu điểm cửa sổ');
-    });
-
-    // 3. Rời chuột ra khỏi khung trang thi (chỉ áp dụng cho PC/chuột)
-    document.documentElement.addEventListener('mouseleave', () => {
-      if (!isMobileDevice) handleViolation('Di chuột ra ngoài vùng thi');
-    });
-
-    // 4. Thoát chế độ toàn màn hình
-    document.addEventListener('fullscreenchange', () => {
-      updateFullscreenButton();
-      if (!isMobileDevice && isExamActive && !isSubmittingExam && !document.fullscreenElement) {
-        handleViolation('Thoát chế độ toàn màn hình');
-      }
-    });
-
-    // 5. Chặn copy, cut, chuột phải, bôi đen và phím tắt DevTools/Print khi đang thi
-    ['copy', 'cut', 'contextmenu', 'selectstart'].forEach(evtName => {
-      document.addEventListener(evtName, (e) => {
-        if (!isExamActive) return;
-        // Cho phép thao tác bình thường trong ô nhập text nếu có
-        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-        e.preventDefault();
-      });
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (!isExamActive) return;
-      const key = (e.key || '').toLowerCase();
-      const isCtrlOrCmd = e.ctrlKey || e.metaKey;
-      if (
-        e.key === 'F12' ||
-        (isCtrlOrCmd && ['c', 'u', 's', 'p', 'a'].includes(key)) ||
-        (isCtrlOrCmd && e.shiftKey && ['i', 'j', 'c'].includes(key))
-      ) {
-        e.preventDefault();
-      }
-    });
-
-    // 5. Chế độ Kiểm tra
-    document.getElementById('btn-start-exam').onclick = async () => {
+    // 5. Chế độ Kiểm tra (Bắt buộc nhập tên + Xáo ngẫu nhiên 50 câu + Đẩy điểm lên Sheet)
+    document.getElementById('btn-start-exam').onclick = () => {
       const fullName = document.getElementById('student-name').value.trim();
       const studentClass = document.getElementById('student-class').value.trim();
 
@@ -692,9 +534,9 @@
 
       const scope = document.getElementById('exam-scope').value;
       const durationMin = parseInt(document.getElementById('exam-duration-min').value, 10);
-      const EXAM_LIMIT = 50;
+      const EXAM_LIMIT = 50; // Luôn xáo trộn ngẫu nhiên 50 câu
 
-      let pool = scope === 'all'
+      let pool = scope === 'outline' ? [...outlineBank] : scope === 'all'
         ? [...QUESTION_BANK]
         : QUESTION_BANK.filter(q => selectedTopics.has(q.topicId));
 
@@ -706,13 +548,6 @@
       examQuestionsList = shuffleArray(pool).slice(0, Math.min(EXAM_LIMIT, pool.length));
       examAnswers = {};
       examStartTime = Date.now();
-      tabSwitchCount = 0;
-      violationReasons = [];
-      isHandlingViolation = false;
-      lastTabViolationAt = Date.now() + 1500; // Tránh bắt nhầm sự kiện lúc vừa bật fullscreen
-      isSubmittingExam = false;
-      isExamActive = true;
-      updateTabWarningUI();
 
       document.getElementById('running-student-info').textContent = studentClass ? `${fullName} (${studentClass})` : fullName;
       document.getElementById('filter-panel').classList.add('hidden');
@@ -721,7 +556,6 @@
       document.getElementById('exam-running').classList.remove('hidden');
 
       renderExamQuestions();
-      await enterFullscreenSafe();
       startTimer(durationMin * 60);
     };
 
@@ -766,31 +600,25 @@
         if (rem <= 0) {
           clearInterval(examTimer);
           alert('Hết giờ làm bài! Hệ thống tự động nộp bài.');
-          submitExam('Hết giờ tự nộp');
+          submitExam();
         }
       }, 1000);
     }
 
     document.getElementById('btn-submit-exam').onclick = () => {
       if (confirm('Bạn có chắc chắn muốn nộp bài kiểm tra không?')) {
-        submitExam('Nộp bình thường');
+        submitExam();
       }
     };
 
-    async function submitExam(submitReason = 'Nộp bình thường') {
-      if (isSubmittingExam) return;
-      isSubmittingExam = true;
-      isExamActive = false;
+    async function submitExam() {
       clearInterval(examTimer);
-      exitFullscreenSafe();
-      updateFullscreenButton();
-
       const elapsedSec = Math.round((Date.now() - examStartTime) / 1000);
       const durationStr = `${Math.floor(elapsedSec / 60)}p ${elapsedSec % 60}s`;
 
       const fullName = document.getElementById('student-name').value.trim();
       const studentClass = document.getElementById('student-class').value.trim();
-      const scopeText = document.getElementById('exam-scope').value === 'all' ? 'Toàn bộ chương' : 'Tùy chọn phần';
+      const scopeText = {all: 'Toàn bộ chương', selected: 'Tùy chọn phần', outline: 'Đề cương ôn tập'}[document.getElementById('exam-scope').value];
 
       document.getElementById('exam-running').classList.add('hidden');
       document.getElementById('filter-panel').classList.remove('hidden');
@@ -813,24 +641,12 @@
       }).join('');
 
       const score10 = ((correctCount / examQuestionsList.length) * 10).toFixed(2);
-      const detailNote = violationReasons.length ? ` (${violationReasons.join(', ')})` : '';
-      const warningTextForSheet = tabSwitchCount > 0
-        ? `Vi phạm ${tabSwitchCount}/${MAX_TAB_SWITCHES} lần${detailNote}`
-        : '0 lần';
-
-      const warningSummary = tabSwitchCount >= MAX_TAB_SWITCHES
-        ? `<span class="status-pill danger">⛔ ${warningTextForSheet} (Tự nộp)</span>`
-        : (tabSwitchCount > 0
-            ? `<span class="status-pill warn">⚠️ ${warningTextForSheet}</span>`
-            : `<span class="status-pill">✅ Không vi phạm</span>`);
-
       const resBox = document.getElementById('exam-result');
       resBox.classList.remove('hidden');
       resBox.innerHTML = `
         <h2>📊 Kết quả bài kiểm tra của ${fullName}</h2>
         <div class="score-big">${score10} / 10 điểm</div>
         <p>Số câu đúng: <b>${correctCount} / ${examQuestionsList.length}</b> câu • Thời gian làm: <b>${durationStr}</b></p>
-        <p>Trạng thái giám sát: ${warningSummary} • <b>${submitReason}</b></p>
         <p id="sheet-save-status" class="small" style="font-weight:600; color:#2563eb;">⏳ Đang gửi kết quả lên Google Sheet...</p>
         <button class="primary" onclick="location.reload()">Làm đề mới</button>
         <hr style="margin: 18px 0; border: 0; border-top: 1px solid #dce4f0;">
@@ -839,6 +655,7 @@
       `;
       resBox.scrollIntoView({ behavior: 'smooth' });
 
+      // Đẩy dữ liệu lên Google Sheet
       const statusEl = document.getElementById('sheet-save-status');
       if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
         statusEl.textContent = "⚠️ Chưa cấu hình URL Google Apps Script nên điểm chỉ hiển thị tại máy.";
@@ -857,15 +674,12 @@
             correctCount: correctCount,
             totalQuestions: examQuestionsList.length,
             score: score10,
-            duration: durationStr,
-            tabSwitches: tabSwitchCount,
-            warningText: warningTextForSheet,
-            submitReason: submitReason
+            duration: durationStr
           })
         });
         const resJson = await response.json();
         if (resJson.status === "ok") {
-          statusEl.textContent = "✅ Đã lưu kết quả và trạng thái giám sát lên Google Sheet thành công!";
+          statusEl.textContent = "✅ Đã lưu kết quả lên hệ thống Google Sheet thành công!";
           statusEl.style.color = "#16a34a";
         } else {
           statusEl.textContent = "❌ Lỗi lưu điểm: " + resJson.message;
@@ -877,7 +691,7 @@
       }
     }
 
-    // 6. Chức năng Quản trị
+    // 6. Chức năng Quản trị (Nhập mật khẩu xem điểm trực tiếp)
     async function fetchAdminResults(password) {
       const msgEl = document.getElementById('admin-msg');
       if (!GAS_API_URL || GAS_API_URL.includes("PASTE_YOUR_SCRIPT_ID_HERE")) {
@@ -912,28 +726,12 @@
 
     function renderAdminTable(rows) {
       const tbody = document.getElementById('admin-table-body');
-      const violatedCount = rows.filter(r => {
-        const w = String(r[8] || '');
-        const s = String(r[9] || '');
-        return (w && w !== '0' && w !== '0 lần') || s.includes('vi phạm') || s.includes('rời tab');
-      }).length;
-
-      document.getElementById('admin-summary-text').textContent =
-        `Tổng số lượt nộp bài: ${rows.length} • Có cảnh báo vi phạm: ${violatedCount}`;
-
+      document.getElementById('admin-summary-text').textContent = `Tổng số lượt nộp bài: ${rows.length}`;
       if (rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;" class="muted">Chưa có thí sinh nào nộp bài.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;" class="muted">Chưa có thí sinh nào nộp bài.</td></tr>`;
         return;
       }
-      tbody.innerHTML = rows.map((r, i) => {
-        const warnVal = r[8] !== undefined && r[8] !== '' ? String(r[8]) : '0 lần';
-        const reasonVal = r[9] !== undefined && r[9] !== '' ? String(r[9]) : 'Nộp bình thường';
-        const isDanger = warnVal.includes('3/') || reasonVal.includes('vi phạm 3') || reasonVal.includes('rời tab 3') || Number(warnVal) >= 3;
-        const isWarn = !isDanger && ((warnVal !== '0' && warnVal !== '0 lần') || Number(warnVal) > 0);
-        const pillClass = isDanger ? 'danger' : (isWarn ? 'warn' : '');
-        const warnLabel = isDanger ? `⛔ ${warnVal}` : (isWarn ? `⚠️ ${warnVal}` : `✅ ${warnVal}`);
-
-        return `
+      tbody.innerHTML = rows.map((r, i) => `
         <tr>
           <td>${i + 1}</td>
           <td>${r[0] || ''}</td>
@@ -943,11 +741,8 @@
           <td>${r[4]}/${r[5]}</td>
           <td><b style="color:#1d4ed8;">${r[6]}</b></td>
           <td>${r[7] || ''}</td>
-          <td><span class="status-pill ${pillClass}">${warnLabel}</span></td>
-          <td>${reasonVal}</td>
         </tr>
-      `;
-      }).join('');
+      `).join('');
     }
 
     document.getElementById('btn-admin-login').onclick = () => {
@@ -969,8 +764,8 @@
 
     document.getElementById('btn-admin-export').onclick = () => {
       if (!cachedAdminResults.length) return alert("Không có dữ liệu để xuất!");
-      const header = ["ThoiGian", "HoTen", "Lop_MaSV", "PhamVi", "SoCauDung", "TongCau", "DiemSo", "ThoiGianLam", "CanhBaoRoiTab", "TrangThaiNop"];
-      const csvRows = [header.join(","), ...cachedAdminResults.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(","))];
+      const header = ["ThoiGian", "HoTen", "Lop_MaSV", "PhamVi", "SoCauDung", "TongCau", "DiemSo", "ThoiGianLam"];
+      const csvRows = [header.join(","), ...cachedAdminResults.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))];
       const blob = new Blob(["\uFEFF" + csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
