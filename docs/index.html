@@ -94,6 +94,7 @@
           </label>
         </div>
 
+        <p style="color:#994500"><b>Quy định khi kiểm tra</b> • Chuyển tab, thu nhỏ trình duyệt hoặc chuyển sang cửa sổ khác sẽ được tính là rời bài. Lần 1 và 2 có cảnh báo. Lần 3 tự động nộp bài.</p>
         <div class="exam-options">
           <label>
             Phạm vi câu hỏi:
@@ -117,12 +118,18 @@
       </div>
 
       <div id="exam-running" class="hidden">
-        <div class="sticky-timer">
+        <div class="sticky-timer" style="flex-wrap:wrap;gap:8px">
+          <span>Rời tab <b id="leave-count">0/3</b></span>
           <span>👤 <b id="running-student-info"></b></span>
           <span>⏳ <b id="timer-display">60:00</b></span>
           <span>Đã làm: <b id="exam-progress">0/50</b></span>
           <button class="primary btn-sm" id="btn-submit-exam">Nộp bài</button>
         </div>
+        <dialog id="leave-dialog" aria-labelledby="leave-title" style="width:min(380px,85vw);border:none;border-radius:16px;padding:24px;color:#172554">
+          <strong id="leave-title" style="font-size:19px;color:#b45309">Cảnh báo rời bài kiểm tra</strong>
+          <p id="leave-message" role="alert"></p>
+          <form method="dialog"><button class="primary" autofocus>Tiếp tục làm bài</button></form>
+        </dialog>
         <div id="exam-questions"></div>
       </div>
 
@@ -165,6 +172,7 @@
                 <th>Số câu đúng</th>
                 <th>Điểm (Hệ 10)</th>
                 <th>Thời gian làm</th>
+                <th>Rời tab</th><th>Chế độ nộp</th>
               </tr>
             </thead>
             <tbody id="admin-table-body"></tbody>
@@ -219,7 +227,14 @@
             String(item.a).trim() === '' || !Number.isInteger(answer) || answer < 0 || answer > 3) continue;
         unique.set(key, {...item, a: answer, topicId: 'de-cuong', section: 'Đề cương ôn tập'});
       }
-      if (unique.size) outlineBank = [...unique.values()];
+      if (unique.size) {
+        // Giữ các câu bổ sung cục bộ khi Sheet vẫn chứa bộ đề cũ.
+        for (const item of outlineBank) {
+          const key = normalizedKey(item.q);
+          if (!unique.has(key)) unique.set(key, item);
+        }
+        outlineBank = [...unique.values()];
+      }
     }
     let selectedTopics = new Set(ALL_TOPICS.map(t => t.id));
     let examTimer = null;
@@ -422,6 +437,7 @@
     // 2. Chuyển đổi Tab
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (examActive && btn.dataset.tab !== 'exam') return;
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
         btn.classList.add('active');
@@ -548,6 +564,11 @@
       examQuestionsList = shuffleArray(pool).slice(0, Math.min(EXAM_LIMIT, pool.length));
       examAnswers = {};
       examStartTime = Date.now();
+      examActive = true;
+      away = false;
+      tabSwitchCount = 0;
+      document.getElementById('leave-count').textContent = '0/3';
+      lockNavigation(true);
 
       document.getElementById('running-student-info').textContent = studentClass ? `${fullName} (${studentClass})` : fullName;
       document.getElementById('filter-panel').classList.add('hidden');
@@ -580,39 +601,84 @@
     }
 
     window.recordExamAns = (qIdx, oIdx) => {
+      checkTime();
+      if (!examActive || away) return;
       examAnswers[qIdx] = oIdx;
       document.getElementById('exam-progress').textContent = `${Object.keys(examAnswers).length}/${examQuestionsList.length}`;
     };
 
-    function startTimer(seconds) {
-      clearInterval(examTimer);
-      let rem = seconds;
-      const display = document.getElementById('timer-display');
-      const updateDisp = () => {
-        const m = String(Math.floor(rem / 60)).padStart(2, '0');
-        const s = String(rem % 60).padStart(2, '0');
-        display.textContent = `${m}:${s}`;
-      };
-      updateDisp();
-      examTimer = setInterval(() => {
-        rem--;
-        updateDisp();
-        if (rem <= 0) {
-          clearInterval(examTimer);
-          alert('Hết giờ làm bài! Hệ thống tự động nộp bài.');
-          submitExam();
-        }
-      }, 1000);
+    let examActive = false, away = false, tabSwitchCount = 0, deadline = 0;
+    let blurTimer = null, confirming = false;
+    const leaveDialog = document.getElementById('leave-dialog');
+    function lockNavigation(locked) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        if (btn.dataset.tab !== 'exam') btn.disabled = locked;
+      });
     }
 
+    function checkTime() {
+      if (!examActive) return;
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      document.getElementById('timer-display').textContent =
+        [Math.floor(remaining / 60), remaining % 60].map(n => String(n).padStart(2,'0')).join(':');
+      if (!remaining) submitExam('Hết giờ');
+    }
+    function startTimer(seconds) {
+      clearInterval(examTimer);
+      deadline = examStartTime + seconds * 1000;
+      examTimer = setInterval(checkTime, 1000);
+      checkTime();
+    }
+
+    function leaveExam() {
+      clearTimeout(blurTimer);
+      checkTime();
+      if (!examActive || away) return;
+      away = true;
+      tabSwitchCount++;
+      document.getElementById('leave-count').textContent = tabSwitchCount + '/3';
+      if (tabSwitchCount >= 3) submitExam('Tự nộp do rời tab 3 lần');
+    }
+    function returnToExam() {
+      if (document.hidden || !document.hasFocus()) return;
+      clearTimeout(blurTimer);
+      checkTime();
+      if (!examActive || !away) return;
+      away = false;
+      document.getElementById('leave-message').textContent =
+        'Bạn đã rời bài ' + tabSwitchCount + '/3 lần. ' +
+        (tabSwitchCount === 2 ? 'Lần tiếp theo hệ thống sẽ tự nộp bài.' : 'Hệ thống sẽ tự nộp bài ở lần thứ 3.') +
+        ' Đồng hồ vẫn chạy.';
+      if (!leaveDialog.open) leaveDialog.showModal();
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) leaveExam();
+      else returnToExam();
+    });
+    window.addEventListener('blur', () => {
+      if (!examActive || confirming || away) return;
+      clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        if (!document.hasFocus()) leaveExam();
+      }, 350);
+    });
+    window.addEventListener('focus', returnToExam);
     document.getElementById('btn-submit-exam').onclick = () => {
-      if (confirm('Bạn có chắc chắn muốn nộp bài kiểm tra không?')) {
-        submitExam();
-      }
+      if (!examActive) return;
+      confirming = true;
+      const yes = confirm('Bạn có chắc chắn muốn nộp bài kiểm tra không?');
+      confirming = false;
+      checkTime();
+      if (yes) submitExam();
     };
 
-    async function submitExam() {
+    async function submitExam(submitMode = 'Nộp thủ công') {
+      if (!examActive) return;
+      examActive = false;
+      clearTimeout(blurTimer);
       clearInterval(examTimer);
+      if (leaveDialog.open) leaveDialog.close();
+      lockNavigation(false);
       const elapsedSec = Math.round((Date.now() - examStartTime) / 1000);
       const durationStr = `${Math.floor(elapsedSec / 60)}p ${elapsedSec % 60}s`;
 
@@ -647,6 +713,7 @@
         <h2>📊 Kết quả bài kiểm tra của ${fullName}</h2>
         <div class="score-big">${score10} / 10 điểm</div>
         <p>Số câu đúng: <b>${correctCount} / ${examQuestionsList.length}</b> câu • Thời gian làm: <b>${durationStr}</b></p>
+        <p>Rời tab <b>${tabSwitchCount}/3</b> • ${submitMode}</p>
         <p id="sheet-save-status" class="small" style="font-weight:600; color:#2563eb;">⏳ Đang gửi kết quả lên Google Sheet...</p>
         <button class="primary" onclick="location.reload()">Làm đề mới</button>
         <hr style="margin: 18px 0; border: 0; border-top: 1px solid #dce4f0;">
@@ -674,7 +741,8 @@
             correctCount: correctCount,
             totalQuestions: examQuestionsList.length,
             score: score10,
-            duration: durationStr
+            duration: durationStr,
+            tabSwitchCount, tabLeaveCount: tabSwitchCount, submitMode
           })
         });
         const resJson = await response.json();
@@ -728,7 +796,7 @@
       const tbody = document.getElementById('admin-table-body');
       document.getElementById('admin-summary-text').textContent = `Tổng số lượt nộp bài: ${rows.length}`;
       if (rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;" class="muted">Chưa có thí sinh nào nộp bài.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align:center;" class="muted">Chưa có thí sinh nào nộp bài.</td></tr>`;
         return;
       }
       tbody.innerHTML = rows.map((r, i) => `
@@ -740,7 +808,7 @@
           <td>${r[3] || ''}</td>
           <td>${r[4]}/${r[5]}</td>
           <td><b style="color:#1d4ed8;">${r[6]}</b></td>
-          <td>${r[7] || ''}</td>
+          <td>${r[7] || ''}</td><td>${r[8] ?? '-'}</td><td>${r[9] || '-'}</td>
         </tr>
       `).join('');
     }
@@ -764,7 +832,7 @@
 
     document.getElementById('btn-admin-export').onclick = () => {
       if (!cachedAdminResults.length) return alert("Không có dữ liệu để xuất!");
-      const header = ["ThoiGian", "HoTen", "Lop_MaSV", "PhamVi", "SoCauDung", "TongCau", "DiemSo", "ThoiGianLam"];
+      const header = ["ThoiGian", "HoTen", "Lop_MaSV", "PhamVi", "SoCauDung", "TongCau", "DiemSo", "ThoiGianLam", "SoLanRoiTab", "CheDoNop"];
       const csvRows = [header.join(","), ...cachedAdminResults.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))];
       const blob = new Blob(["\uFEFF" + csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
